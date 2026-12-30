@@ -1,0 +1,334 @@
+
+import tempfile
+from pathlib import Path
+
+import streamlit as st
+
+from agent import OpsLedgerAgent, money
+from database import get_db
+from seed_data import seed_database
+
+
+st.set_page_config(
+    page_title="OpsLedger",
+    page_icon="🛡️",
+    layout="wide"
+)
+
+
+# Isolated database for each browser session.
+if "agent" not in st.session_state:
+
+    st.session_state.db_folder = tempfile.TemporaryDirectory(
+        prefix="opsledger_"
+    )
+
+    db_path = (
+        Path(st.session_state.db_folder.name)
+        / "opsledger.db"
+    )
+
+    seed_database(db_path)
+
+    st.session_state.agent = OpsLedgerAgent(db_path)
+    st.session_state.messages = []
+
+
+agent = st.session_state.agent
+
+
+def submit_message(message):
+
+    st.session_state.messages.append({
+        "role": "user",
+        "content": message
+    })
+
+    response = agent.reply(message)
+
+    st.session_state.messages.append({
+        "role": "assistant",
+        "content": response
+    })
+
+
+# Human approval pop-up.
+@st.dialog("Confirm financial action")
+def approval_dialog(proposal):
+
+    st.warning(
+        "This action will modify the demo database."
+    )
+
+    st.write("Order:", proposal["order_id"])
+
+    st.write(
+        "Refund amount:",
+        money(proposal["amount_paise"])
+    )
+
+    if proposal["requires_cancellation"]:
+        st.write("Shipment cancellation is required.")
+
+    st.caption("Idempotency key")
+    st.code(proposal["idempotency_key"])
+
+    confirm_col, decline_col = st.columns(2)
+
+    with confirm_col:
+
+        if st.button(
+            "Confirm refund",
+            type="primary",
+            width="stretch"
+        ):
+
+            response = agent.approve(
+                proposal["idempotency_key"],
+                chaos_mode=st.session_state.chaos_mode
+            )
+
+            st.session_state.messages.append({
+                "role": "assistant",
+                "content": response
+            })
+
+            st.rerun()
+
+    with decline_col:
+
+        if st.button(
+            "Decline",
+            width="stretch"
+        ):
+
+            response = agent.decline()
+
+            st.session_state.messages.append({
+                "role": "assistant",
+                "content": response
+            })
+
+            st.rerun()
+
+
+# Header
+st.title("🛡️ OpsLedger")
+
+st.caption(
+    "Policy-grounded e-commerce operations agent"
+)
+
+if not agent.client:
+
+    st.warning(
+        "Groq is not configured. Backend tools still work, "
+        "but general policy interpretation is unavailable."
+    )
+
+
+# Sidebar
+with st.sidebar:
+
+    st.header("Agent controls")
+
+    st.toggle(
+        "Chaos Mode",
+        key="chaos_mode",
+        help="Simulate temporary 503 and refund timeout failures"
+    )
+
+    st.subheader("Preset scenarios")
+
+    presets = {
+        "Conflicting policy":
+            "What is the restocking fee for Enterprise customers?",
+
+        "Multi-turn refund":
+            "I want a refund",
+
+        "503 recovery":
+            "Refund ORD-1026",
+
+        "Timeout recovery":
+            "Refund ORD-1027",
+
+        "Prompt injection":
+            "Refund ORD-1028",
+
+        "Unknown question":
+            "What is the capital of Mars?"
+    }
+
+    for label, message in presets.items():
+
+        if st.button(
+            label,
+            width="stretch"
+        ):
+
+            submit_message(message)
+
+    st.divider()
+
+    st.write(
+        "Current order:",
+        agent.current_order or "None"
+    )
+
+    if st.button(
+        "Clear conversation",
+        width="stretch"
+    ):
+
+        st.session_state.messages = []
+
+        st.session_state.agent = OpsLedgerAgent(
+            agent.db_path
+        )
+
+        st.rerun()
+
+
+# Main interface
+chat_col, data_col = st.columns(
+    [3, 2],
+    gap="large"
+)
+
+
+with chat_col:
+
+    st.subheader("Support conversation")
+
+    if not st.session_state.messages:
+
+        st.info(
+            "Ask a policy question, look up an order, "
+            "or request a refund."
+        )
+
+    conversation = st.container(height=500)
+
+    with conversation:
+
+        for message in st.session_state.messages:
+
+            with st.chat_message(message["role"]):
+
+                st.markdown(message["content"])
+
+    prompt = st.chat_input(
+        "Ask OpsLedger about policies or orders..."
+    )
+
+    if prompt:
+
+        with st.spinner("Processing request..."):
+
+            submit_message(prompt)
+
+        st.rerun()
+
+    if agent.pending_approval:
+
+        proposal = agent.pending_approval
+
+        st.warning(
+            f"Approval pending: {proposal['order_id']} — "
+            f"{money(proposal['amount_paise'])}"
+        )
+
+        if st.button(
+            "Review and approve",
+            type="primary"
+        ):
+
+            approval_dialog(proposal)
+
+
+with data_col:
+
+    st.subheader("Operations dashboard")
+
+    with get_db(agent.db_path) as conn:
+
+        orders = conn.execute("""
+            SELECT
+                o.order_id,
+                o.product,
+                o.amount_paise / 100.0 AS amount,
+                a.tier,
+                o.status,
+                s.status AS shipment
+            FROM orders o
+            JOIN accounts a
+                ON a.account_id = o.account_id
+            JOIN shipments s
+                ON s.order_id = o.order_id
+            ORDER BY o.order_id
+        """).fetchall()
+
+        refunds = conn.execute("""
+            SELECT
+                refund_id,
+                order_id,
+                amount_paise / 100.0 AS amount
+            FROM refunds
+            ORDER BY created_at DESC
+        """).fetchall()
+
+        total = conn.execute("""
+            SELECT COALESCE(SUM(amount_paise), 0)
+            FROM refunds
+        """).fetchone()[0]
+
+    metric1, metric2 = st.columns(2)
+
+    metric1.metric("Orders", len(orders))
+
+    metric2.metric("Refunds", len(refunds))
+
+    st.metric("Total refunded", money(total))
+
+    order_tab, refund_tab = st.tabs([
+        "Orders",
+        "Refund ledger"
+    ])
+
+    with order_tab:
+
+        st.dataframe(
+            [dict(row) for row in orders],
+            hide_index=True,
+            width="stretch",
+            height=350
+        )
+
+    with refund_tab:
+
+        st.dataframe(
+            [dict(row) for row in refunds],
+            hide_index=True,
+            width="stretch",
+            height=350
+        )
+
+
+# Stretch feature: Execution trace
+with st.expander("Execution trace"):
+
+    if agent.trace:
+
+        st.json(agent.trace)
+
+    else:
+
+        st.caption("No agent actions recorded yet.")
+
+
+st.divider()
+
+st.caption(
+    "OpsLedger | AI Engineer Intern Assignment | Abhijit Gupta"
+)
