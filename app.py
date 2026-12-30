@@ -14,6 +14,73 @@ st.set_page_config(
     page_icon="🛡️",
     layout="wide"
 )
+st.markdown("""
+<style>
+
+.block-container {
+    padding-top: 2rem;
+    padding-bottom: 2rem;
+    max-width: 1600px;
+}
+
+[data-testid="stSidebar"] {
+    border-right: 1px solid #334155;
+}
+
+[data-testid="stMetric"] {
+    background-color: #142033;
+    border: 1px solid #334155;
+    border-radius: 16px;
+    padding: 20px;
+}
+
+[data-testid="stMetricValue"] {
+    font-weight: 700;
+    letter-spacing: -0.7px;
+}
+
+[data-testid="stChatMessage"] {
+    background-color: #142033;
+    border: 1px solid #26384D;
+    border-radius: 14px;
+    padding: 15px;
+    margin-bottom: 10px;
+}
+
+[data-testid="stSidebar"] .stButton > button {
+    border-radius: 10px;
+    border: 1px solid #334155;
+    min-height: 44px;
+    transition: all 0.2s ease;
+}
+
+[data-testid="stSidebar"] .stButton > button:hover {
+    border-color: #45D6B5;
+    color: #45D6B5;
+    background-color: #173938;
+}
+
+[data-testid="stDataFrame"] {
+    border: 1px solid #334155;
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+[data-testid="stExpander"] {
+    border-radius: 12px;
+}
+
+h1 {
+    letter-spacing: -1.5px;
+    font-weight: 800;
+}
+
+h2, h3 {
+    letter-spacing: -0.5px;
+}
+
+</style>
+""", unsafe_allow_html=True)
 
 
 # Isolated database for each browser session.
@@ -116,7 +183,7 @@ def approval_dialog(proposal):
 st.title("🛡️ OpsLedger")
 
 st.caption(
-    "Policy-grounded e-commerce operations agent"
+    "Intelligent support. Policy-grounded decisions. Safe operations."
 )
 
 if not agent.client:
@@ -199,7 +266,7 @@ chat_col, data_col = st.columns(
 
 with chat_col:
 
-    st.subheader("Support conversation")
+    st.subheader("Support assistant")
 
     if not st.session_state.messages:
 
@@ -249,7 +316,7 @@ with chat_col:
 
 with data_col:
 
-    st.subheader("Operations dashboard")
+    st.subheader("Operations overview")
 
     with get_db(agent.db_path) as conn:
 
@@ -370,8 +437,7 @@ with st.expander("Execution trace", expanded=False):
                 st.caption("Input JSON")
 
                 st.json(
-                    data if isinstance(data, (dict, list))
-                    else {"value": data},
+                    entry["input"],
                     expanded=False
                 )
 
@@ -393,7 +459,8 @@ with st.expander("Execution trace", expanded=False):
             st.caption("Output JSON")
 
             st.json(
-                data,
+                data if isinstance(data, (dict, list))
+                else {"value": data},
                 expanded=False
             )
 
@@ -403,9 +470,3 @@ with st.expander("Execution trace", expanded=False):
 
         st.caption("No agent actions recorded yet.")
 
-
-st.divider()
-
-st.caption(
-    "OpsLedger | AI Engineer Intern Assignment | Abhijit Gupta"
-)
