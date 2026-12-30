@@ -221,3 +221,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# OpsLedger runtime files
+data/*.db
+data/*.db-*
+data/*.sqlite
+.env
+.streamlit/secrets.toml
