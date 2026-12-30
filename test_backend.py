@@ -2,16 +2,14 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
-
+from database import get_db, temporary_database_path
 from database import get_db
 from seed_data import seed_database
 from tools.schemas import RefundInput
 from tools.refund_executor import execute_refund
 
 
-with TemporaryDirectory() as folder:
-
-    db_path = Path(folder) / "test.db"
+with temporary_database_path() as db_path:
     seed_database(db_path)
 
     def request(order_id, amount, approved=True):
@@ -92,9 +90,9 @@ with TemporaryDirectory() as folder:
         """).fetchone()
 
         count = conn.execute("""
-            SELECT COUNT(*) FROM refunds
+            SELECT COUNT(*) AS count FROM refunds
             WHERE order_id = 'ORD-1027'
-        """).fetchone()[0]
+        """).fetchone()["count"]
 
         assert shipment["status"] == "in_transit"
         assert count == 0

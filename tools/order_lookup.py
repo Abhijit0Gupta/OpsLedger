@@ -49,7 +49,7 @@ def order_lookup(
             ON o.account_id = a.account_id
         JOIN shipments s
             ON o.order_id = s.order_id
-        WHERE o.order_id = ?
+        WHERE o.order_id = %s
     """, (request.order_id,)).fetchone()
 
     if row is None:

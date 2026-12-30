@@ -279,9 +279,11 @@ with data_col:
         """).fetchall()
 
         total = conn.execute("""
-            SELECT COALESCE(SUM(amount_paise), 0)
+            SELECT COALESCE(SUM(amount_paise), 0) AS total
             FROM refunds
-        """).fetchone()[0]
+        """).fetchone()["total"]
+
+    total = int(total)
 
     metric1, metric2 = st.columns(2)
 

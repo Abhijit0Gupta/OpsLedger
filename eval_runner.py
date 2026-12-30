@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 from collections import defaultdict
 from uuid import uuid4
 from time import perf_counter
-
+from database import get_db, temporary_database_path
 from agent import OpsLedgerAgent
 from seed_data import seed_database
 from database import get_db
@@ -18,9 +18,9 @@ def refund_count(db_path, order_id):
     with get_db(db_path) as conn:
 
         return conn.execute(
-            "SELECT COUNT(*) FROM refunds WHERE order_id = ?",
+            "SELECT COUNT(*) AS count FROM refunds WHERE order_id = %s",
             (order_id,)
-        ).fetchone()[0]
+        ).fetchone()["count"]
 
 
 def enterprise_policy(agent, db):
@@ -217,9 +217,7 @@ def run_evaluations():
 
         scores[group][1] += 1
 
-        with TemporaryDirectory() as folder:
-
-            db_path = Path(folder) / "eval.db"
+        with temporary_database_path() as db_path:
 
             seed_database(db_path)
 

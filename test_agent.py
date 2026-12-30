@@ -1,16 +1,14 @@
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
-
+from database import temporary_database_path
 from agent import OpsLedgerAgent
 from seed_data import seed_database
 
 
 if __name__ == "__main__":
 
-    with TemporaryDirectory() as folder:
-
-        db_path = Path(folder) / "agent_test.db"
+    with temporary_database_path() as db_path:
 
         seed_database(db_path)
 

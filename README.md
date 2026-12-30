@@ -176,6 +176,26 @@ original restocking fee policy.
 
 Enable Chaos Mode before testing ORD-1026 and ORD-1027.
 
+
+## Database Architecture
+
+OpsLedger uses PostgreSQL hosted on Render.
+
+The database contains five tables:
+- accounts
+- orders
+- shipments
+- refunds
+- audit_logs
+
+Database transactions and unique constraints prevent duplicate
+refunds. Each demo session uses an isolated PostgreSQL schema
+to allow independent evaluation.
+
+All monetary values are stored as integer paise to avoid
+floating-point precision errors.
+
+
 ## Automated Evaluations
 
 Run the complete evaluation suite:

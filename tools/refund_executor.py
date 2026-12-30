@@ -51,14 +51,16 @@ def execute_refund(
     with get_db(db_path) as conn:
 
         # Prevent concurrent refund operations.
-        conn.execute("BEGIN IMMEDIATE")
+        conn.execute(
+            "LOCK TABLE refunds IN SHARE ROW EXCLUSIVE MODE"
+        )
 
         def audit(event, details):
             conn.execute("""
                 INSERT INTO audit_logs (
                     order_id, event, details
                 )
-                VALUES (?, ?, ?)
+                VALUES (%s, %s, %s)
             """, (
                 request.order_id,
                 event,
@@ -67,7 +69,7 @@ def execute_refund(
 
         existing_key = conn.execute("""
             SELECT * FROM refunds
-            WHERE idempotency_key = ?
+            WHERE idempotency_key = %s
         """, (request.idempotency_key,)).fetchone()
 
         if existing_key:
@@ -85,7 +87,7 @@ def execute_refund(
             )
 
         existing_order = conn.execute("""
-            SELECT * FROM refunds WHERE order_id = ?
+            SELECT * FROM refunds WHERE order_id = %s
         """, (request.order_id,)).fetchone()
 
         if existing_order:
@@ -122,7 +124,7 @@ def execute_refund(
             conn.execute("""
                 UPDATE shipments
                 SET status = 'cancelled'
-                WHERE order_id = ?
+                WHERE order_id = %s
             """, (request.order_id,))
 
             trace.append("Shipment cancellation completed.")
@@ -156,7 +158,7 @@ def execute_refund(
                         idempotency_key,
                         created_at
                     )
-                    VALUES (?, ?, ?, ?, ?)
+                    VALUES (%s, %s, %s, %s, %s)
                 """, (
                     refund_id,
                     request.order_id,
@@ -168,7 +170,7 @@ def execute_refund(
                 conn.execute("""
                     UPDATE orders
                     SET status = 'refunded'
-                    WHERE order_id = ?
+                    WHERE order_id = %s
                 """, (request.order_id,))
 
                 conn.execute(
