@@ -29,7 +29,11 @@ def money(paise):
 
 class OpsLedgerAgent:
 
-    def __init__(self, db_path=DB_PATH):
+    def __init__(self, db_path=DB_PATH, evidence_mode="llm"):
+        if evidence_mode not in ("llm", "retrieval_only"):
+            raise ValueError("Invalid evidence selection mode.")
+
+        self.evidence_mode = evidence_mode
         self.db_path = Path(db_path)
         self.retriever = PolicyRetriever()
 
@@ -101,15 +105,21 @@ class OpsLedgerAgent:
         return result
 
     def reply(self, message):
+
         start = perf_counter()
         self.trace = []
 
         try:
             return self._reply(message)
+
         finally:
+
+            elapsed = (perf_counter() - start) * 1000
+
             self._record(
                 "latency_ms",
-                round((perf_counter() - start) * 1000, 2)
+                {"total_reply_latency_ms": round(elapsed, 3)},
+                duration_ms=elapsed
             )
 
     def _reply(self, message):
@@ -415,6 +425,26 @@ class OpsLedgerAgent:
         if not results:
             return abstain
 
+        # Ablation baseline: retrieval without LLM evidence selection.
+        if self.evidence_mode == "retrieval_only":
+
+            selection_started = perf_counter()
+
+            best = results[0]
+
+            self._record(
+                "retrieval_only_selection",
+                {
+                    "citation": best["citation"],
+                    "score": best["score"]
+                },
+                duration_ms=(
+                    perf_counter() - selection_started
+                ) * 1000
+            )
+
+            return best["content"] + " " + best["citation"]
+
         if not self.client:
             return (
                 abstain
@@ -512,13 +542,10 @@ class OpsLedgerAgent:
             return abstain
         
         finally:
-
-            elapsed = (perf_counter() - start) * 1000
-
             self._record(
-                "latency_ms",
-                {"total_reply_latency_ms": round(elapsed, 3)},
-                duration_ms=elapsed
+                "llm_evidence_selection",
+                {"model": self.model},
+                duration_ms=(perf_counter() - llm_started) * 1000
             )
 
     def approve(self, approval_key, chaos_mode=False):

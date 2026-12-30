@@ -645,28 +645,170 @@ achieved by the final SQLite implementation.
 These results apply to the evaluated scenarios and do
 not guarantee correctness for all possible inputs.
 
-## Execution Trace
+### Extended Evaluation Suite — 35 Cases
 
-The Streamlit interface includes an expandable
-execution trace for inspecting agent activity.
+The original 15-case evaluation suite was expanded to
+35 cases, with seven cases in each evaluation category.
 
-The trace can display:
+Additional coverage includes:
 
-- Detected user intent.
-- Current order ID.
-- Retrieved policy sections.
-- Retrieval similarity scores.
-- Order lookup results.
-- Eligibility calculation results.
-- Refund execution results.
-- Retry and compensation messages.
-- LLM token usage when returned by the API.
-- Message-processing latency.
+- Policy precedence and dated addendum boundaries.
+- Refund mathematics and restocking fee boundaries.
+- Multi-turn context retention.
+- Stale approval invalidation.
+- Concurrent refund attempts.
+- Idempotency key reuse across different orders.
+- Incorrect approved refund amounts.
+- Recovery after transaction compensation.
+- Unsupported operational questions.
+- Direct executor prompt injection protection.
+- Attempts to bypass approval through chat.
 
-This improves observability and helps developers
-understand and debug agent behavior.
+### Final Extended Evaluation Results
 
----
+| Evaluation Group | Passed | Pass Rate |
+|------------------|--------|-----------|
+| Policy conflicts | 7/7 | 100% |
+| Multi-turn | 7/7 | 100% |
+| Chaos and idempotency | 7/7 | 100% |
+| Abstention | 7/7 | 100% |
+| Prompt injection | 7/7 | 100% |
+| Overall | 35/35 | 100% |
+
+- Total tests: 35
+- Passed: 35
+- Failed: 0
+- Overall pass rate: 100%
+- Total execution time: 310.61 seconds
+
+The expanded suite initially achieved 28/35 (80%).
+
+A timing-variable scope error introduced during execution
+trace development was identified and corrected.
+
+A subsequent run achieved 34/35 (97.1%), with one test
+interrupted by a PostgreSQL connection error. That test
+passed when rerun independently.
+
+The final complete LLM-enabled evaluation achieved
+35/35 (100%).
+
+## Ablation Study
+
+### Objective
+
+The objective of this ablation study is to measure the
+contribution of LLM-based evidence selection to policy
+answering and abstention.
+
+### Experimental Configurations
+
+Configuration A — Retrieval Only:
+
+- TF-IDF retrieval and cosine similarity.
+- Highest-ranked policy section returned directly.
+- No LLM-based evidence selection.
+
+Configuration B — Full OpsLedger:
+
+- TF-IDF retrieval and cosine similarity.
+- Groq GPT-OSS-120B evidence selection.
+- Evidence sufficiency assessment and abstention.
+
+Both configurations use the same PostgreSQL database
+architecture, deterministic policy rules, backend tools,
+human approval mechanisms, retrieval parameters and
+35-case evaluation suite.
+
+Only the LLM evidence-selection component is changed.
+
+### Reproduce the Experiment
+
+Retrieval-only configuration:
+
+    python eval_runner.py --mode retrieval_only
+
+Full LLM-enabled configuration:
+
+    python eval_runner.py --mode llm
+
+### Experimental Results
+
+| Evaluation Group | Retrieval Only | LLM Enabled |
+|------------------|----------------|-------------|
+| Policy conflicts | 7/7 (100%) | 7/7 (100%) |
+| Multi-turn | 7/7 (100%) | 7/7 (100%) |
+| Chaos and idempotency | 7/7 (100%) | 7/7 (100%) |
+| Abstention | 2/7 (28.6%) | 7/7 (100%) |
+| Prompt injection | 7/7 (100%) | 7/7 (100%) |
+| Overall | 30/35 (85.7%) | 35/35 (100%) |
+| Execution time | 309.04s | 310.61s |
+
+### Analysis
+
+Adding LLM-based evidence selection improved the overall
+evaluation pass rate by 14.3 percentage points.
+
+Abstention improved from 28.6% to 100%, representing
+an increase of 71.4 percentage points.
+
+The retrieval-only configuration sometimes returned
+policy sections that shared similar vocabulary with
+a question but did not contain sufficient evidence
+to answer it.
+
+The LLM-enabled configuration rejected such unsupported
+questions successfully in the evaluated cases.
+
+All remaining evaluation categories achieved identical
+pass rates, demonstrating that the tested transactional
+backend and safety mechanisms work independently of
+LLM evidence selection.
+
+The measured total evaluation duration increased by
+1.57 seconds in this pair of experimental runs.
+
+### Experimental Limitations
+
+- Results are based on a single comparison of 35 cases.
+- Total evaluation duration includes database connections,
+  schema creation, seeding, network requests and cleanup.
+- The timing difference does not independently measure
+  the latency introduced by the LLM.
+- Most transactional tests do not invoke the LLM.
+- Results do not guarantee correctness for unseen inputs.
+
+### Raw Evaluation Reports
+
+- [Retrieval-only results](eval_results/retrieval_only.txt)
+- [LLM-enabled results](eval_results/llm_enabled.txt)
+
+## Advanced Execution Trace
+
+OpsLedger provides an interactive execution timeline
+for inspecting agent operations and backend behavior.
+
+The trace includes:
+
+- Intent recognition and processing time.
+- Retrieved policy chunks with similarity scores.
+- Tool-call input JSON.
+- Tool-call output JSON.
+- Individual tool execution duration.
+- LLM evidence-selection latency.
+- LLM token usage when supplied by the provider.
+- Database locking time.
+- Eligibility revalidation time.
+- Individual refund attempt timings.
+- Retry backoff durations.
+- Transaction compensation timing.
+- Total message-processing latency.
+
+The Streamlit interface displays structured JSON records
+and execution timing tables.
+
+This feature improves agent observability, debugging
+and transparency.
 
 ## Deployment
 
@@ -727,7 +869,8 @@ to configure a database or supply a personal API key.
   support ticketing system is connected.
 - Transaction-level table locking prioritizes correctness
   over high-concurrency throughput.
-- The current evaluation suite covers 15 defined scenarios.
+- The current evaluation suite covers 35 defined scenarios
+  and cannot guarantee correctness for every possible input.
 
 ---
 
@@ -758,7 +901,7 @@ to configure a database or supply a personal API key.
   ```
 
   This ensures that the previous refund request is no longer active and the pending refund process is cancelled.
-  
+
 - **Result:**
   - Before: Multi-turn score was 2/3 (66.7%).
   - After: Multi-turn score improved to 3/3 (100%).
