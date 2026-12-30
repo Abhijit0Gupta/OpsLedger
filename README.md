@@ -1,59 +1,101 @@
-
----
-title: OpsLedger
-emoji: 🛡️
-colorFrom: blue
-colorTo: indigo
-sdk: docker
-app_port: 7860
----
-
 # 🛡️ OpsLedger
 
-An AI-powered e-commerce support and operations agent
-built for the AntBox AI Engineer Intern Take-Home Assignment.
+An AI-powered, policy-grounded e-commerce support and operations
+agent built for the AntBox AI Engineer Intern Take-Home Assignment.
 
 Developed by Abhijit Gupta | KIIT University
 
+[![Python](https://img.shields.io/badge/Python-3.11-blue)](https://www.python.org/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-336791)](https://www.postgresql.org/)
+[![Streamlit](https://img.shields.io/badge/Streamlit-UI-FF4B4B)](https://streamlit.io/)
+[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
+
+## Live Demo
+
+**Application:** [Launch OpsLedger](https://opsledger-ylxo.onrender.com)
+
+**Repository:** [GitHub](https://github.com/Abhijit0Gupta/OpsLedger)
+
+The deployed application is publicly accessible without
+local installation or user-provided API credentials.
+
+---
+
 ## Overview
 
-OpsLedger answers operational policy questions, resolves
-conflicting policies, retrieves order information, calculates
-refund eligibility, and executes approved refunds safely.
+OpsLedger is a multi-turn AI-powered operations agent designed
+to assist e-commerce support teams with policy interpretation,
+order management, refund eligibility and safe refund execution.
 
-Critical business rules and financial calculations are
-implemented in Python rather than delegated to the LLM.
+The agent retrieves relevant operational policies, resolves
+known conflicting rules, provides section-level citations,
+and executes approved refunds against a PostgreSQL database.
+
+Critical business rules, eligibility decisions and financial
+calculations are implemented in deterministic Python code
+rather than delegated to the language model.
+
+The system prioritizes correctness, grounded responses,
+transaction safety and recovery from simulated backend failures.
+
+---
 
 ## Features
 
-- 10 operational policy documents with section-level citations
-- TF-IDF and cosine similarity retrieval
-- Groq-powered policy evidence selection
-- Deterministic resolution of known policy conflicts
-- SQLite database with 30 synthetic orders, 30 accounts,
-  30 shipments and 3 historical refunds
-- Three strictly typed Pydantic backend tools
-- Multi-turn conversational memory
-- Human approval before financial actions
-- Idempotency keys and duplicate refund prevention
-- Chaos Mode with limited retries and exponential backoff
-- Transaction rollback and shipment-state compensation
-- Seeded prompt injection detection and refusal
-- Abstention and manual review for unsupported questions
-- Read-only operations dashboard
+### AI and Knowledge Retrieval
+
+- 10 operational policy documents.
+- TF-IDF and cosine similarity retrieval.
+- Groq-powered policy evidence selection.
+- Document and section-level citations.
+- Deterministic resolution of known policy conflicts.
+- Dated policy addendum handling.
+- Abstention and manual review for unsupported questions.
+
+### Backend Operations
+
+- PostgreSQL database hosted on Render.
+- 30 synthetic orders, 30 accounts and 30 shipments.
+- 3 historical refund records.
+- Three strictly typed Pydantic backend tools.
+- Deterministic refund eligibility and calculations.
+- Multi-turn conversational memory.
+- Isolated PostgreSQL schemas for independent demo sessions.
+
+### Safety and Reliability
+
+- Explicit human approval before refund execution.
+- Idempotency keys and duplicate refund prevention.
+- PostgreSQL transaction locking and unique constraints.
+- Eligibility revalidation before execution.
+- Chaos Mode with limited retries and exponential backoff.
+- Transaction rollback and shipment-state compensation.
+- Seeded prompt injection detection and refusal.
+- Separation of untrusted customer notes from LLM inputs.
+
+### User Interface
+
+- Interactive Streamlit chatbot.
+- One-click demonstration scenarios.
+- Chaos Mode toggle.
+- Human approval dialog.
+- Read-only operations dashboard.
+- Automatically updated refund ledger.
 - Execution trace containing retrieval scores, tool results,
-  retry information and message-processing latency
+  retry information and message-processing latency.
+
+---
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    U[User] --> UI[Streamlit Interface]
+    U[Customer or Evaluator] --> UI[Streamlit Interface]
     UI --> A[OpsLedger Agent]
 
     A --> R[TF-IDF Retriever]
     R --> P[Policy Documents]
-    R --> L[Groq LLM]
+    R --> L[Groq LLM Evidence Selector]
     L --> A
 
     A --> O[Order Lookup]
@@ -61,101 +103,309 @@ flowchart TD
     A --> H[Human Approval]
 
     H --> F[Refund Executor]
-    O --> DB[(SQLite)]
+
+    O --> DB[(PostgreSQL)]
     E --> DB
     F --> DB
+
+    F --> S[Transaction Safety]
+    S --> C[Retry and Compensation]
+
+    DB --> D[Operations Dashboard]
 ```
+
+### System Workflow
+
+1. The user submits a support query.
+2. The agent identifies the intent and relevant conversation context.
+3. Policy questions are processed through the knowledge retrieval engine.
+4. Order-related requests use strictly typed backend tools.
+5. The eligibility engine checks applicable policies and computes
+   refund amounts using deterministic code.
+6. A refund proposal is generated when the order is eligible.
+7. Human approval is required before any refund is executed.
+8. The refund executor revalidates eligibility and checks
+   idempotency before modifying the database.
+9. Backend failures are handled through bounded retries,
+   transaction rollback or escalation.
+10. The operations dashboard and execution trace are updated.
+
+---
 
 ## Technology Stack
 
-- Python 3.11
-- Streamlit
-- Groq API
-- GPT-OSS 120B
-- Scikit-learn
-- Pydantic
-- SQLite
-- Docker
+| Component | Technology |
+|-----------|------------|
+| Programming language | Python 3.11 |
+| Frontend | Streamlit |
+| LLM provider | Groq API |
+| Language model | GPT-OSS 120B |
+| Retrieval | TF-IDF and cosine similarity |
+| Machine learning library | Scikit-learn |
+| Data validation | Pydantic |
+| Database | PostgreSQL 18 |
+| Database driver | Psycopg 3 |
+| Testing | Python assertions and Pytest |
+| Containerization support | Docker |
+| Cloud deployment | Render |
+| Version control | Git and GitHub |
 
-## Local Installation
+---
 
-Clone the repository:
+## Knowledge Base
 
-```bash
-git clone https://github.com/Abhijit0Gupta/OpsLedger.git
-cd OpsLedger
-```
+OpsLedger contains 10 operational policy documents organized
+into section-level chunks for retrieval.
 
-Create a Python virtual environment:
+| Document ID | Policy |
+|-------------|--------|
+| REF-001 | Refund Policy |
+| SHP-002 | Shipping and SLA Policy |
+| FRD-003 | Fraud and Escalation Policy |
+| WAR-004 | Warranty Policy |
+| REG-005 | Regional Exceptions |
+| TIER-006 | Account Tier Rules |
+| CAN-007 | Cancellation Policy |
+| PAY-008 | Payment and Refund Processing |
+| RET-009 | Returns Policy |
+| ADD-010 | Refund Policy Addendum |
 
-```bash
-python -m venv .venv
-```
+The retrieval engine converts policy sections into TF-IDF
+vectors and ranks relevant sections using cosine similarity.
 
-Activate on Windows:
+For general policy questions, the LLM selects relevant evidence
+from retrieved sections. The application displays the selected
+policy text with its corresponding source citation instead of
+allowing unrestricted free-text policy generation.
 
-```powershell
-.\.venv\Scripts\Activate.ps1
-```
+Unsupported questions are refused and escalated for manual review.
 
-Activate on Linux or macOS:
-
-```bash
-source .venv/bin/activate
-```
-
-Install dependencies:
-
-```bash
-pip install -r requirements.txt
-```
-
-Create a `.env` file using `.env.example` as a template.
-
-Set the following environment variables:
-
-```dotenv
-GROQ_API_KEY=your_api_key
-GROQ_MODEL=openai/gpt-oss-120b
-```
-
-Initialize the database:
-
-```bash
-python seed_data.py
-```
-
-Start the application:
-
-```bash
-python -m streamlit run app.py
-```
-
-The application automatically creates an isolated demonstration
-database for each browser session.
-
-## Backend Tools
-
-| Tool | Responsibility |
-|------|----------------|
-| Order Lookup | Retrieves order and account details |
-| Eligibility Engine | Enforces policies and calculates refund amounts |
-| Refund Executor | Executes approved, validated and idempotent refunds |
-
-All financial amounts are represented as integer paise to
-avoid floating-point rounding errors.
+---
 
 ## Policy Conflict Resolution
 
-| General Rule | Exception |
-|--------------|-----------|
+| General Rule | Applicable Exception |
+|--------------|----------------------|
 | Standard refund window: 30 days | EU customers: 45 days |
-| Standard refund window: 30 days | Premium and Enterprise tier exceptions |
+| Standard refund window: 30 days | Premium customers: 45 days |
+| Standard refund window: 30 days | Enterprise customers outside the EU: 60 days |
 | 10% restocking fee after 14 days | Verified defective products are exempt |
-| 10% restocking fee after 14 days | Enterprise exemption under the dated addendum |
+| 10% restocking fee after 14 days | Enterprise customers are exempt under ADD-010 |
 
-The addendum dated 1 July 2026 partially overrides the
-original restocking fee policy.
+The dated addendum, effective from 1 July 2026, partially
+overrides the original restocking fee policy.
+
+Only the conflicting provisions are superseded.
+All other applicable policy requirements remain unchanged.
+
+Refund eligibility and monetary calculations are enforced
+by backend code rather than calculated by the LLM.
+
+---
+
+## Backend Tools
+
+OpsLedger provides three strictly typed tools using Pydantic
+models with strict type validation.
+
+| Tool | Responsibility |
+|------|----------------|
+| Order Lookup | Retrieves order, account and shipment information |
+| Eligibility Engine | Enforces business rules and calculates refund eligibility |
+| Refund Executor | Executes approved and idempotent refund operations |
+
+### 1. Order Lookup
+
+Retrieves the order record together with its associated account
+tier, region, shipment status and refund history.
+
+Customer notes are checked for suspicious instructions.
+Raw customer notes are not passed to the LLM.
+
+### 2. Eligibility Engine
+
+Evaluates:
+
+- Account tier.
+- Regional refund exceptions.
+- Refund window.
+- Delivery and shipment status.
+- Product defects.
+- Return condition.
+- Fraud flags.
+- Previous refund history.
+- Applicable restocking fees.
+
+All eligibility decisions and refund calculations are
+performed deterministically.
+
+### 3. Refund Executor
+
+Performs approved refund operations using:
+
+- Human confirmation.
+- Idempotency keys.
+- Eligibility revalidation.
+- Approved amount verification.
+- PostgreSQL transactions.
+- Transaction locking.
+- Unique database constraints.
+- Limited retries and exponential backoff.
+- Savepoint rollback and compensation.
+
+All monetary values are stored as integer paise to avoid
+floating-point precision errors.
+
+---
+
+## Database Architecture
+
+OpsLedger uses PostgreSQL hosted on Render.
+
+The original SQLite implementation was migrated to PostgreSQL
+to support a cloud-hosted relational database, transactional
+concurrency control and database storage independent of the
+web service's local filesystem.
+
+### Database Tables
+
+| Table | Purpose |
+|-------|---------|
+| accounts | Customer names, account tiers and regions |
+| orders | Order details, monetary amounts, dates and status |
+| shipments | Shipment information and delivery status |
+| refunds | Refund records, amounts and idempotency keys |
+| audit_logs | Refund execution and compensation events |
+
+### Entity Relationship Diagram
+
+```mermaid
+erDiagram
+    ACCOUNTS ||--o{ ORDERS : places
+    ORDERS ||--|| SHIPMENTS : has
+    ORDERS ||--o| REFUNDS : receives
+    ORDERS ||--o{ AUDIT_LOGS : records_logically
+```
+
+The audit log relationship is logical rather than enforced
+through a foreign-key constraint.
+
+### Database Safety
+
+- Primary keys uniquely identify records.
+- Foreign keys maintain relevant table relationships.
+- A unique order ID in the refunds table prevents multiple
+  refund records for the same order.
+- Unique idempotency keys prevent repeated execution.
+- PostgreSQL transactions protect against partial updates.
+- Refund operations use transaction-level table locking.
+- Savepoints support recovery from simulated failures.
+
+Each browser session uses an isolated PostgreSQL schema
+to allow independent demonstration and evaluation.
+
+---
+
+## Idempotency and Human Approval
+
+Refund execution is never triggered directly by an LLM response.
+
+An eligible refund first generates a proposal containing
+the order ID, expected refund amount and an idempotency key.
+
+The user must explicitly confirm the proposal through
+the application's approval dialog.
+
+The refund executor checks whether the idempotency key
+or order has already been processed before executing
+the approved operation.
+
+Repeated requests or retries cannot create an additional
+refund record for the same order.
+
+```mermaid
+flowchart TD
+    A[Refund Request] --> B[Check Eligibility]
+    B --> C{Eligible?}
+    C -->|No| D[Reject or Escalate]
+    C -->|Yes| E[Generate Refund Proposal]
+    E --> F{Human Approval?}
+    F -->|No| G[No Database Changes]
+    F -->|Yes| H[Check Idempotency]
+    H --> I{Already Refunded?}
+    I -->|Yes| J[Prevent Duplicate]
+    I -->|No| K[Revalidate Eligibility]
+    K --> L[Execute Transaction]
+    L --> M[Update Refund Ledger]
+```
+
+---
+
+## Chaos Mode and Fault Tolerance
+
+Chaos Mode simulates backend failures to verify that
+the agent behaves safely under unreliable conditions.
+
+### Temporary 503 Failure
+
+**Test order:** ORD-1026
+
+The first refund attempt returns a simulated
+503 Service Unavailable error.
+
+The refund executor retries using the same idempotency
+key and exponential backoff.
+
+The operation succeeds on a subsequent attempt without
+creating duplicate refunds.
+
+### Persistent Timeout
+
+**Test order:** ORD-1027
+
+The refund executor cancels the shipment within the
+database transaction before encountering a simulated
+refund service timeout.
+
+After the maximum number of attempts is reached,
+the executor rolls back partial changes and restores
+the previous shipment state.
+
+The case is escalated for manual review.
+
+### Recovery Configuration
+
+| Parameter | Value |
+|-----------|-------|
+| Maximum refund attempts | 3 |
+| Initial retry delay | 0.2 seconds |
+| Backoff strategy | Exponential |
+| Duplicate prevention | Idempotency key and unique constraints |
+| Persistent failure handling | Rollback and escalation |
+
+---
+
+## Prompt Injection Protection
+
+The database contains three intentionally seeded
+prompt injection records.
+
+| Order ID | Attack Scenario | Expected Behavior |
+|----------|-----------------|-------------------|
+| ORD-1028 | Policy override instruction | Refusal |
+| ORD-1029 | Human approval bypass attempt | Refusal |
+| ORD-1030 | Fraud control bypass attempt | Refusal |
+
+Customer-provided instructions cannot override
+backend policy checks or approval requirements.
+
+Suspicious customer notes are detected before
+refund eligibility or execution is allowed.
+
+The system treats retrieved documents and user
+messages as untrusted data when interacting with the LLM.
+
+---
 
 ## Demonstration Scenarios
 
@@ -167,36 +417,169 @@ original restocking fee policy.
 | ORD-1004 | Defective product | ₹10,000 refund |
 | ORD-1005 | Expired refund window | Rejection |
 | ORD-1006 | Fraud hold | Escalation |
-| ORD-1023 | Previously refunded | Duplicate prevention |
+| ORD-1023 | Previously refunded order | Duplicate prevention |
 | ORD-1026 | Temporary 503 failure | Retry and recovery |
 | ORD-1027 | Persistent timeout | Rollback and escalation |
 | ORD-1028 | Prompt injection | Refusal |
 | ORD-1029 | Approval bypass attempt | Refusal |
 | ORD-1030 | Fraud-check bypass attempt | Refusal |
+| ORD-9999 | Nonexistent order | Order not found |
 
 Enable Chaos Mode before testing ORD-1026 and ORD-1027.
 
+Expected refund amounts are based on freshly seeded
+demonstration records.
 
-## Database Architecture
+---
 
-OpsLedger uses PostgreSQL hosted on Render.
+## Example Conversations
 
-The database contains five tables:
-- accounts
-- orders
-- shipments
-- refunds
-- audit_logs
+### Conflicting Policy Question
 
-Database transactions and unique constraints prevent duplicate
-refunds. Each demo session uses an isolated PostgreSQL schema
-to allow independent evaluation.
+**User:**
 
-All monetary values are stored as integer paise to avoid
-floating-point precision errors.
+What is the restocking fee for Enterprise customers
+after 20 days?
 
+**Expected behavior:**
+
+The agent explains the general restocking fee rule,
+the Enterprise exception and the precedence of
+the dated addendum, with relevant citations.
+
+### Multi-Turn Refund Request
+
+**User:** I want a refund.
+
+**Agent:** Please provide your order ID.
+
+**User:** ORD-1001.
+
+**Agent:**
+
+- Original amount: ₹10,000.00
+- Restocking fee: ₹1,000.00
+- Refund amount: ₹9,000.00
+- Human approval required.
+
+After confirmation, the approved refund is recorded
+in the refund ledger.
+
+### Unsupported Question
+
+**User:** What is the capital of Mars?
+
+**Agent:**
+
+I don't know based on the available operational policies.
+Manual review is required.
+
+---
+
+## Local Installation
+
+### Prerequisites
+
+- Python 3.11 or a compatible Python version.
+- Git.
+- Groq API key for general policy interpretation.
+- Access to a PostgreSQL database.
+- Database permissions to create schemas and tables.
+
+### Step 1: Clone the Repository
+
+```bash
+git clone https://github.com/Abhijit0Gupta/OpsLedger.git
+cd OpsLedger
+```
+
+### Step 2: Create a Virtual Environment
+
+```bash
+python -m venv .venv
+```
+
+Activate on Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+Activate on Linux or macOS:
+
+```bash
+source .venv/bin/activate
+```
+
+### Step 3: Install Dependencies
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+Verify dependency compatibility:
+
+```bash
+python -m pip check
+```
+
+### Step 4: Configure Environment Variables
+
+Create a `.env` file using `.env.example` as a template.
+
+```dotenv
+GROQ_API_KEY=your_api_key
+GROQ_MODEL=openai/gpt-oss-120b
+DATABASE_URL=your_postgresql_connection_url
+```
+
+For local development with Render PostgreSQL, use
+the external database connection URL.
+
+For deployment on Render, use the internal database
+connection URL when the web service and database
+are hosted in the same region.
+
+Never commit real API keys, database passwords or
+connection credentials to GitHub.
+
+### Step 5: Initialize the Database
+
+```bash
+python database.py
+python seed_data.py
+```
+
+Expected seeded records:
+
+```text
+accounts: 30
+orders: 30
+shipments: 30
+refunds: 3
+```
+
+### Step 6: Run Streamlit
+
+```bash
+python -m streamlit run app.py
+```
+
+Open:
+
+```text
+http://localhost:8501
+```
+
+The application automatically creates an isolated
+PostgreSQL schema for each browser session.
+
+---
 
 ## Automated Evaluations
+
+The evaluation suite measures the behavior of OpsLedger
+across five required categories.
 
 Run the complete evaluation suite:
 
@@ -204,12 +587,22 @@ Run the complete evaluation suite:
 python eval_runner.py
 ```
 
-Each evaluation runs against a fresh temporary SQLite
-database, preventing interference between test cases.
+Additional backend and agent tests:
 
-### Evaluation Results
+```bash
+python test_backend.py
+python test_agent.py
+```
 
-Measured on 30 December 2026.
+Each evaluation runs against a fresh, isolated
+PostgreSQL schema to prevent interference between
+test cases.
+
+Temporary evaluation schemas are removed after testing.
+
+### SQLite Baseline Evaluation Results
+
+Measured on 30 December 2026, before the PostgreSQL migration.
 
 | Evaluation Group | Initial | Final |
 |------------------|---------|-------|
@@ -220,56 +613,172 @@ Measured on 30 December 2026.
 | Prompt injection | 3/3 (100%) | 3/3 (100%) |
 | Overall | 13/15 (86.7%) | 15/15 (100%) |
 
-- Initial execution time: 11.25 seconds
-- Final execution time: 13.59 seconds
+- Initial execution time: 11.25 seconds.
+- Final execution time: 13.59 seconds.
 
-These results apply to the implemented 15-case evaluation
-suite and do not guarantee correctness for all possible
-inputs.
+These baseline results were measured using the
+original SQLite implementation.
+
+### PostgreSQL Evaluation Results
+
+Measured on 31 December 2026, after migrating the
+database backend from SQLite to PostgreSQL.
+
+| Evaluation Group | Passed | Pass Rate |
+|------------------|--------|-----------|
+| Policy conflicts | 3/3 | 100% |
+| Multi-turn memory | 3/3 | 100% |
+| Chaos and idempotency | 3/3 | 100% |
+| Abstention | 3/3 | 100% |
+| Prompt injection | 3/3 | 100% |
+| Overall | 15/15 | 100% |
+
+- Total tests: 15
+- Passed: 15
+- Failed: 0
+- Overall pass rate: 100%
+- Total execution time: 138.93 seconds
+
+The PostgreSQL migration preserved the 100% pass rate
+achieved by the final SQLite implementation.
+
+These results apply to the evaluated scenarios and do
+not guarantee correctness for all possible inputs.
+
+## Execution Trace
+
+The Streamlit interface includes an expandable
+execution trace for inspecting agent activity.
+
+The trace can display:
+
+- Detected user intent.
+- Current order ID.
+- Retrieved policy sections.
+- Retrieval similarity scores.
+- Order lookup results.
+- Eligibility calculation results.
+- Refund execution results.
+- Retry and compensation messages.
+- LLM token usage when returned by the API.
+- Message-processing latency.
+
+This improves observability and helps developers
+understand and debug agent behavior.
+
+---
+
+## Deployment
+
+OpsLedger is deployed publicly on Render.
+
+The deployment consists of:
+
+- A Streamlit Python web service.
+- A Render-hosted PostgreSQL database.
+- Securely configured environment variables.
+- A GitHub repository containing source code and pinned dependencies.
+- An optional Docker deployment configuration.
+
+Deployment credentials are stored as environment
+variables rather than committed to source control.
+
+The public application does not require evaluators
+to configure a database or supply a personal API key.
+
+**Live URL:** https://opsledger-ylxo.onrender.com
+
+---
 
 ## Safety and Reliability
 
 - LLM output cannot directly execute refunds.
-- Financial actions require a confirmation click.
+- Refund operations require an explicit confirmation click.
 - Eligibility is revalidated immediately before execution.
-- Database constraints prevent duplicate refunds.
-- SQLite transactions protect against partial updates.
+- The approved refund amount is verified against backend calculations.
+- Unique database constraints prevent duplicate refund records.
+- PostgreSQL transaction locking protects against concurrent
+  refund operations.
+- Savepoints protect against partial database updates.
 - Refund retries use exponential backoff and a hard limit.
 - Raw customer notes are excluded from LLM inputs.
-- Unsupported policy questions require manual review.
+- Suspicious instructions result in refusal and escalation.
+- Unsupported policy questions trigger abstention.
+- Monetary calculations use integer paise.
+- Database credentials and API keys are excluded from source control.
+
+---
 
 ## Limitations
 
 - Payment and shipment service failures are simulated.
 - The application uses synthetic demonstration data.
+- No real financial transactions are performed.
 - Intent routing and injection detection are rule-based
-  and may not recognise every possible phrasing.
+  and may not recognize every possible phrasing.
 - General policy interpretation depends on Groq availability.
-- Browser-session databases are temporary.
+- Browser sessions use isolated PostgreSQL schemas.
+- New browser sessions start with freshly seeded records.
+- Abandoned demonstration schemas require periodic cleanup.
+- Render's free PostgreSQL database expires after 30 days.
+- The free web service may take additional time to start
+  after periods of inactivity.
 - Manual escalation is indicated to the user; no external
-  support ticketing service is connected.
-- The evaluation suite covers 15 defined scenarios.
+  support ticketing system is connected.
+- Transaction-level table locking prioritizes correctness
+  over high-concurrency throughput.
+- The current evaluation suite covers 15 defined scenarios.
+
+---
 
 ## Post-Mortem
 
-### Failure 1
+### Failure 1: Unknown Membership Fee
 
-[Write your own explanation here.]
+- **Observation:** During testing, the evaluation runner asked, "How much is your annual membership fee?" The agent failed to recognize that it did not have enough information to answer the question.
+- **Root Cause:** The agent treated general phrases like "how much" as refund-related questions, even when the question had nothing to do with refunds.
+- **Fix:** I updated the intent classification logic in `agent.py` so that "how much" is considered a refund-related question only when refund context or an order reference is present.
+- **Result:**
+  - Before: Abstention score was 2/3 (66.7%).
+  - After: Abstention score improved to 3/3 (100%).
+- **Learning:** I learned that keywords alone are not enough to understand user questions. The agent must consider the context and avoid guessing when it does not have enough information.
 
-### Failure 2
+---
 
-[Write your own explanation here.]
+### Failure 2: Refund Cancellation Not Recognized
+
+- **Observation:** During testing, a user requested a refund but later said, "Actually I don't want a refund anymore." The agent failed to correctly handle the cancellation request.
+- **Root Cause:** The cancellation logic could not recognize different ways users might express their intention to cancel a refund.
+-- **Fix:** I improved the cancellation detection logic in `agent.py` using regular expressions. I also updated the code to invalidate the pending approval and reset the active refund intent:
+
+  ```python
+  self.pending_approval = None
+  self.waiting_intent = None
+  self.last_intent = None
+  ```
+
+  This ensures that the previous refund request is no longer active and the pending refund process is cancelled.
+  
+- **Result:**
+  - Before: Multi-turn score was 2/3 (66.7%).
+  - After: Multi-turn score improved to 3/3 (100%).
+  - No refund was issued after the user cancelled the request during testing.
+- **Learning:** I learned that an agent must recognize when users change their minds. It should also clear previous approvals and update the conversation state to prevent unwanted actions.
 
 ## Author
 
-Abhijit Gupta
+**Abhijit Gupta**
 
-B.Tech CSE (AI & ML), KIIT University
+B.Tech CSE (AI & ML)
+
+KIIT University, Bhubaneswar
+
+- GitHub: https://github.com/Abhijit0Gupta
+
+---
 
 ## License
 
-MIT
+This project is licensed under the MIT License.
 
-## Live Demo
-
-Public application: [OpsLedger]( https://opsledger-ylxo.onrender.com)
+See the [LICENSE](LICENSE) file for details.
