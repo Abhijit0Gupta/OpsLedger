@@ -56,6 +56,11 @@ class RefundInput(OrderLookupInput):
     expected_amount_paise: int = Field(gt=0)
 
 
+class ExecutionTiming(StrictModel):
+    step: str
+    duration_ms: float
+    attempt: int | None = None
+
 class RefundResult(StrictModel):
     order_id: str
     status: Literal[
@@ -70,3 +75,4 @@ class RefundResult(StrictModel):
     amount_paise: int = 0
     retries: int = 0
     trace: list[str] = Field(default_factory=list)
+    timings: list[ExecutionTiming] = Field(default_factory=list)

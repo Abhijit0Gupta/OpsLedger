@@ -50,11 +50,55 @@ class OpsLedgerAgent:
             "GROQ_MODEL", "openai/gpt-oss-120b"
         )
 
-    def _record(self, step, data):
-        self.trace.append({
+    def _record(self, step, data, duration_ms=None, inputs=None):
+
+        entry = {
             "step": step,
             "data": data
-        })
+        }
+
+        if inputs is not None:
+            entry["input"] = inputs
+
+        if duration_ms is not None:
+            entry["duration_ms"] = round(duration_ms, 3)
+
+        self.trace.append(entry)
+
+
+    def _timed_call(self, step, operation, inputs=None):
+
+        start = perf_counter()
+
+        try:
+
+            result = operation()
+
+        except Exception as exc:
+
+            self._record(
+                step,
+                {"error": type(exc).__name__},
+                duration_ms=(perf_counter() - start) * 1000,
+                inputs=inputs
+            )
+
+            raise
+
+        output = (
+            result.model_dump(mode="json")
+            if hasattr(result, "model_dump")
+            else result
+        )
+
+        self._record(
+            step,
+            output,
+            duration_ms=(perf_counter() - start) * 1000,
+            inputs=inputs
+        )
+
+        return result
 
     def reply(self, message):
         start = perf_counter()
@@ -69,7 +113,7 @@ class OpsLedgerAgent:
             )
 
     def _reply(self, message):
-
+        intent_started = perf_counter()
         text = message.strip()
         lower = text.lower()
 
@@ -188,10 +232,14 @@ class OpsLedgerAgent:
         else:
             intent = "policy"
 
-        self._record("intent", {
-            "intent": intent,
-            "order_id": self.current_order
-        })
+        self._record(
+            "intent",
+            {
+                "intent": intent,
+                "order_id": self.current_order
+            },
+            duration_ms=(perf_counter() - intent_started) * 1000
+        )
 
         if intent == "policy":
             self.waiting_intent = None
@@ -210,14 +258,15 @@ class OpsLedgerAgent:
         order_id = self.current_order
 
         # Tool 1: Order lookup
-        order = order_lookup(
-            OrderLookupInput(order_id=order_id),
-            db_path=self.db_path
-        )
+        lookup_request = OrderLookupInput(order_id=order_id)
 
-        self._record(
+        order = self._timed_call(
             "order_lookup",
-            order.model_dump() if order else None
+            lambda: order_lookup(
+                lookup_request,
+                db_path=self.db_path
+            ),
+            inputs=lookup_request.model_dump()
         )
 
         if order is None:
@@ -251,15 +300,16 @@ class OpsLedgerAgent:
             )
 
         # Tool 2: Eligibility engine
-        eligibility = eligibility_engine(
-            EligibilityInput(order_id=order_id),
-            db_path=self.db_path
-        )
+        eligibility_request = EligibilityInput(order_id=order_id)
 
-        self._record(
+        eligibility = self._timed_call(
             "eligibility_engine",
-            eligibility.model_dump()
-        )
+            lambda: eligibility_engine(
+                eligibility_request,
+                db_path=self.db_path
+            ),
+            inputs=eligibility_request.model_dump()
+)
 
         citations = " ".join(
             f"[{citation}]"
@@ -314,9 +364,16 @@ class OpsLedgerAgent:
 
         lower = question.lower()
 
-        _, results = self.retriever.build_context(question)
-
-        self._record("retrieval", results)
+        results = self._timed_call(
+            "retrieval",
+            lambda: self.retriever.search(question),
+            inputs={
+                "query": question,
+                "method": "TF-IDF cosine similarity",
+                "top_k": 6,
+                "min_score": 0.08
+            }
+        )
 
         # Deterministic resolution of known policy conflicts.
         if re.search(r"\b(restocking|restock)\b", lower):
@@ -373,6 +430,8 @@ class OpsLedgerAgent:
             }
             for i, item in enumerate(results)
         ]
+
+        llm_started = perf_counter()
 
         try:
 
@@ -451,6 +510,16 @@ class OpsLedgerAgent:
             )
 
             return abstain
+        
+        finally:
+
+            elapsed = (perf_counter() - start) * 1000
+
+            self._record(
+                "latency_ms",
+                {"total_reply_latency_ms": round(elapsed, 3)},
+                duration_ms=elapsed
+            )
 
     def approve(self, approval_key, chaos_mode=False):
 
@@ -465,20 +534,24 @@ class OpsLedgerAgent:
         self.pending_approval = None
 
         # Tool 3: Refund executor
-        result = execute_refund(
-            RefundInput(
-                order_id=proposal["order_id"],
-                approved=True,
-                expected_amount_paise=proposal["amount_paise"],
-                idempotency_key=proposal["idempotency_key"]
-            ),
-            chaos_mode=chaos_mode,
-            db_path=self.db_path
+        refund_request = RefundInput(
+            order_id=proposal["order_id"],
+            approved=True,
+            expected_amount_paise=proposal["amount_paise"],
+            idempotency_key=proposal["idempotency_key"]
         )
 
-        self._record(
+        result = self._timed_call(
             "refund_executor",
-            result.model_dump()
+            lambda: execute_refund(
+                refund_request,
+                chaos_mode=chaos_mode,
+                db_path=self.db_path
+            ),
+            inputs={
+                **refund_request.model_dump(),
+                "chaos_mode": chaos_mode
+            }
         )
 
         response = (

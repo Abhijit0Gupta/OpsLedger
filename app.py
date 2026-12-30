@@ -317,12 +317,87 @@ with data_col:
         )
 
 
-# Stretch feature: Execution trace
-with st.expander("Execution trace"):
+# Stretch feature: Advanced execution trace
+with st.expander("Execution trace", expanded=False):
 
     if agent.trace:
 
-        st.json(agent.trace)
+        st.subheader("Execution timeline")
+
+        timeline = []
+
+        for index, entry in enumerate(agent.trace, start=1):
+
+            duration = entry.get("duration_ms")
+
+            timeline.append({
+                "Step": index,
+                "Operation": entry.get("step", "unknown"),
+                "Duration (ms)": (
+                    round(duration, 3)
+                    if duration is not None
+                    else None
+                )
+            })
+
+        st.dataframe(
+            timeline,
+            hide_index=True,
+            width="stretch"
+        )
+
+        st.divider()
+
+        st.subheader("Detailed execution records")
+
+        for index, entry in enumerate(agent.trace, start=1):
+
+            step_name = entry.get("step", "unknown")
+
+            st.markdown(
+                f"**{index}. {step_name}**"
+            )
+
+            duration = entry.get("duration_ms")
+
+            if duration is not None:
+                st.caption(
+                    f"Duration: {duration:.3f} ms"
+                )
+
+            if "input" in entry:
+
+                st.caption("Input JSON")
+
+                st.json(
+                    data if isinstance(data, (dict, list))
+                    else {"value": data},
+                    expanded=False
+                )
+
+            data = entry.get("data")
+
+            if (
+                isinstance(data, dict)
+                and data.get("timings")
+            ):
+
+                st.caption("Refund execution timings")
+
+                st.dataframe(
+                    data["timings"],
+                    hide_index=True,
+                    width="stretch"
+                )
+
+            st.caption("Output JSON")
+
+            st.json(
+                data,
+                expanded=False
+            )
+
+            st.divider()
 
     else:
 

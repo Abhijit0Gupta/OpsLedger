@@ -8,7 +8,8 @@ from database import get_db, DB_PATH
 from tools.schemas import (
     RefundInput,
     RefundResult,
-    EligibilityInput
+    EligibilityInput,
+    ExecutionTiming
 )
 from tools.eligibility import eligibility_engine
 
@@ -30,7 +31,21 @@ def execute_refund(
 ) -> RefundResult:
 
     trace = []
+    timings = []
     retries = 0
+
+    def record_timing(step, started, attempt=None):
+
+        timings.append(
+            ExecutionTiming(
+                step=step,
+                duration_ms=round(
+                    (time.perf_counter() - started) * 1000,
+                    3
+                ),
+                attempt=attempt
+            )
+        )
 
     def result(status, message, **kwargs):
         return RefundResult(
@@ -39,6 +54,7 @@ def execute_refund(
             message=message,
             retries=retries,
             trace=trace.copy(),
+            timings=timings.copy(),
             **kwargs
         )
 
@@ -51,9 +67,13 @@ def execute_refund(
     with get_db(db_path) as conn:
 
         # Prevent concurrent refund operations.
+        lock_started = time.perf_counter()
+
         conn.execute(
             "LOCK TABLE refunds IN SHARE ROW EXCLUSIVE MODE"
         )
+
+        record_timing("database_lock", lock_started)
 
         def audit(event, details):
             conn.execute("""
@@ -99,10 +119,17 @@ def execute_refund(
             )
 
         # Recheck eligibility at execution time.
+        eligibility_started = time.perf_counter()
+
         eligibility = eligibility_engine(
             EligibilityInput(order_id=request.order_id),
             db_path=db_path,
             conn=conn
+        )
+
+        record_timing(
+            "eligibility_revalidation",
+            eligibility_started
         )
 
         if not eligibility.eligible:
@@ -130,6 +157,8 @@ def execute_refund(
             trace.append("Shipment cancellation completed.")
 
         for attempt in range(1, MAX_ATTEMPTS + 1):
+
+            attempt_started = time.perf_counter()
 
             try:
                 trace.append(f"Refund attempt {attempt}")
@@ -184,7 +213,11 @@ def execute_refund(
                     "amount_paise": eligibility.refund_amount_paise,
                     "trace": trace
                 })
-
+                record_timing(
+                    "refund_attempt_success",
+                    attempt_started,
+                    attempt
+                )
                 return result(
                     "success",
                     "Refund completed successfully.",
@@ -193,6 +226,12 @@ def execute_refund(
                 )
 
             except (TemporaryServiceError, TimeoutError) as exc:
+                record_timing(
+                    "refund_attempt_failed",
+                    attempt_started,
+                    attempt
+                )
+
 
                 trace.append(str(exc))
 
@@ -205,14 +244,30 @@ def execute_refund(
                         f"Retrying after {delay:.1f} seconds"
                     )
 
+                    backoff_started = time.perf_counter()
+
                     time.sleep(delay)
 
+                    record_timing(
+                        "retry_backoff",
+                        backoff_started,
+                        attempt
+                    )
+                    
         # All attempts failed: undo partial database changes.
+        compensation_started = time.perf_counter()
+
         conn.execute(
             "ROLLBACK TO SAVEPOINT refund_operation"
         )
+
         conn.execute(
             "RELEASE SAVEPOINT refund_operation"
+        )
+
+        record_timing(
+            "shipment_compensation",
+            compensation_started
         )
 
         trace.append("Partial changes rolled back.")
