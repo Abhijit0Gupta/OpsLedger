@@ -733,22 +733,31 @@ TESTS.extend([
 # ---------- REGRESSION TESTS ----------
 
 def contextual_refund_cancellation(agent, db):
-    agent.reply("Refund ORD-1001")
+    phrases = [
+        "Actually cancel it",
+        "Actually, cancel it",
+        "No, cancel it",
+        "Cancel the refund",
+        "Forget it",
+        "Please cancel my refund"
+    ]
 
-    assert agent.pending_approval is not None
+    for phrase in phrases:
+        agent.reply("Refund ORD-1001")
 
-    old_key = agent.pending_approval["idempotency_key"]
+        assert agent.pending_approval is not None
+        old_key = agent.pending_approval["idempotency_key"]
 
-    answer = agent.reply("Actually cancel it")
+        answer = agent.reply(phrase)
 
-    assert "cancelled" in answer.lower()
-    assert agent.pending_approval is None
-    assert agent.waiting_intent is None
+        assert "cancelled" in answer.lower()
+        assert agent.pending_approval is None
+        assert agent.waiting_intent is None
 
-    answer = agent.approve(old_key)
+        answer = agent.approve(old_key)
 
-    assert "No valid pending approval" in answer
-    assert refund_count(db, "ORD-1001") == 0
+        assert "No valid pending approval" in answer
+        assert refund_count(db, "ORD-1001") == 0
 
 
 def unsupported_restocking_policy(agent, db):
@@ -761,24 +770,31 @@ def unsupported_restocking_policy(agent, db):
 
 
 def multiple_order_clarification(agent, db):
-    answer = agent.reply(
-        "Refund ORD-1001 and ORD-1002"
-    )
+    selections = [
+        ("the first one", "ORD-1001"),
+        ("the second one", "ORD-1002"),
+        ("ORD-1002", "ORD-1002")
+    ]
 
-    assert "multiple orders" in answer.lower()
-    assert "ORD-1001" in answer
-    assert "ORD-1002" in answer
-    assert agent.pending_approval is None
+    for selection, expected_order in selections:
+        answer = agent.reply(
+            "Refund ORD-1001 and ORD-1002"
+        )
 
-    answer = agent.reply("ORD-1002")
+        assert "multiple orders" in answer.lower()
+        assert "ORD-1001" in answer
+        assert "ORD-1002" in answer
+        assert agent.pending_approval is None
 
-    assert "Eligible for refund" in answer
-    assert agent.current_order == "ORD-1002"
-    assert agent.pending_approval is not None
-    assert agent.pending_approval["order_id"] == "ORD-1002"
+        answer = agent.reply(selection)
 
-    assert refund_count(db, "ORD-1001") == 0
-    assert refund_count(db, "ORD-1002") == 0
+        assert "Eligible for refund" in answer
+        assert agent.current_order == expected_order
+        assert agent.pending_approval is not None
+        assert agent.pending_approval["order_id"] == expected_order
+
+        assert refund_count(db, "ORD-1001") == 0
+        assert refund_count(db, "ORD-1002") == 0
 
 
 def natural_language_return_eligibility(agent, db):

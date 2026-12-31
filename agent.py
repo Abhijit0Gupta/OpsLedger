@@ -41,6 +41,7 @@ class OpsLedgerAgent:
         self.waiting_intent = None
         self.last_intent = None
         self.pending_approval = None
+        self.order_choices = []
         self.trace = []
 
         api_key = os.getenv("GROQ_API_KEY")
@@ -131,6 +132,9 @@ class OpsLedgerAgent:
         had_pending_approval = self.pending_approval is not None
         was_waiting_for_refund = self.waiting_intent == "refund"
 
+        previous_choices = self.order_choices
+        self.order_choices = []
+
         self.pending_approval = None
 
         if detect_injection(text):
@@ -151,13 +155,26 @@ class OpsLedgerAgent:
                 "Request the refund again and use the "
                 "confirmation button. [PAY-008 §3]"
             )
-        # Handle contextual withdrawal of a pending refund request.
-        if (had_pending_approval or was_waiting_for_refund) and re.fullmatch(
-            r"(?:actually\s+)?(?:please\s+)?"
-            r"cancel\s+(?:it|that|this)"
+        # Handle contextual withdrawal of a refund request.
+        if re.fullmatch(
+            r"(?:(?:no|actually|wait|sorry)[,\s]+)*"
+            r"(?:please\s+)?"
+            r"(?:cancel\s+(?:it|that|this|"
+            r"(?:(?:the|my)\s+)?refund(?:\s+request)?)"
+            r"|forget\s+it)"
             r"(?:\s+please)?[.!?]*",
             lower
         ):
+            self.waiting_intent = None
+            self.last_intent = None
+
+            if had_pending_approval or was_waiting_for_refund:
+                return "Refund request cancelled. No changes were made."
+
+            return (
+                "There is no pending refund request to cancel. "
+                "To cancel an order, please provide its order ID."
+            )
             self.waiting_intent = None
             self.last_intent = None
 
@@ -174,6 +191,44 @@ class OpsLedgerAgent:
             self.waiting_intent = None
             self.last_intent = None
             return "Request cancelled. No changes were made."
+
+        # Resolve ordinal selection from the preceding clarification.
+        if previous_choices:
+            selection = re.fullmatch(
+                r"(?:the\s+|option\s+|number\s+)?"
+                r"(first|second|third|last|\d{1,2}"
+                r"(?:st|nd|rd|th)?)"
+                r"(?:\s+(?:one|order))?[.!?]*",
+                lower
+            )
+
+            if selection:
+                choice = selection.group(1)
+
+                positions = {
+                    "first": 0,
+                    "second": 1,
+                    "third": 2,
+                    "last": len(previous_choices) - 1
+                }
+
+                if choice in positions:
+                    index = positions[choice]
+                else:
+                    index = int(
+                        re.match(r"\d+", choice).group()
+                    ) - 1
+
+                if not 0 <= index < len(previous_choices):
+                    self.order_choices = previous_choices
+
+                    return (
+                        "Please select a valid order: "
+                        + ", ".join(previous_choices)
+                    )
+
+                text = previous_choices[index]
+                lower = text.lower()
         
         order_ids = list(dict.fromkeys(
             re.findall(r"\bORD-\d{4}\b", text.upper())
@@ -266,6 +321,7 @@ class OpsLedgerAgent:
             intent = "policy"
         # Require clarification when multiple distinct orders are supplied.
         if len(order_ids) > 1:
+            self.order_choices = order_ids
             self.current_order = None
             self.waiting_intent = (
                 intent if intent != "policy" else "lookup"

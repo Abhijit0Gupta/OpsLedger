@@ -717,7 +717,7 @@ edge cases:
 - Passed: 39
 - Failed: 0
 - Overall pass rate: 100%
-- Execution time: 363.16 seconds
+- Execution time: 361.91 seconds
 
 All original 35 tests and the four additional regression
 tests passed in the final LLM-enabled evaluation.
@@ -775,7 +775,7 @@ Full LLM-enabled configuration:
 | Abstention | 2/8 (25%) | 8/8 (100%) |
 | Prompt injection | 7/7 (100%) | 7/7 (100%) |
 | Overall | 33/39 (84.6%) | 39/39 (100%) |
-| Execution time | 341.34s | 363.16s |
+| Execution time | 346.20s | 361.91s |
 
 ### Analysis
 
@@ -797,7 +797,7 @@ demonstrating that the tested transactional operations
 and safety mechanisms work independently of LLM-based
 evidence selection.
 
-The total evaluation duration increased by 21.82 seconds
+The total evaluation duration increased by 15.71 seconds
 in this pair of experimental runs. This difference does
 not independently measure LLM inference latency.
 
@@ -919,69 +919,66 @@ to configure a database or supply a personal API key.
 ## Post-Mortem
 
 ### Failure 1: Unknown Membership Fee
+Observation: During testing, the user asked, "How much is your annual membership fee?" The agent could not answer this question properly because it did not have enough information.
 
-- **Observation:** During testing, the evaluation runner asked, "How much is your annual membership fee?" The agent failed to recognize that it did not have enough information to answer the question.
-- **Root Cause:** The agent treated general phrases like "how much" as refund-related questions, even when the question had nothing to do with refunds.
-- **Fix:** I updated the intent classification logic in `agent.py` so that "how much" is considered a refund-related question only when refund context or an order reference is present.
-- **Result:**
-  - Before: Abstention score was 2/3 (66.7%).
-  - After: Abstention score improved to 3/3 (100%).
-- **Learning:** I learned that keywords alone are not enough to understand user questions. The agent must consider the context and avoid guessing when it does not have enough information.
+Root Cause: The agent was treating questions with words like "how much" as refund-related questions, even when they were not about refunds.
 
----
+Fix: I updated the logic in agent.py so that the agent only treats "how much" as a refund question if the user mentions a refund or an order.
+
+Result:
+
+Before: 2/3 (66.7%)
+After: 3/3 (100%)
+Learning: I learned that checking only keywords is not enough. The agent should understand what the user is asking and should not guess when it does not have enough information.
 
 ### Failure 2: Refund Cancellation Not Recognized
+Observation: During testing, a user asked for a refund but later said, "Actually I don't want a refund anymore." The agent was not able to understand that the user wanted to cancel the refund request.
 
-- **Observation:** During testing, a user requested a refund but later said, "Actually I don't want a refund anymore." The agent failed to correctly handle the cancellation request.
-- **Root Cause:** The cancellation logic could not recognize different ways users might express their intention to cancel a refund.
--- **Fix:** I improved the cancellation detection logic in `agent.py` using regular expressions. I also updated the code to invalidate the pending approval and reset the active refund intent:
+Root Cause: The agent could not recognize different ways of saying that the user no longer wanted a refund.
 
-  ```python
-  self.pending_approval = None
-  self.waiting_intent = None
-  self.last_intent = None
-  ```
+Fix: I improved the cancellation logic in agent.py using regular expressions so that the agent could understand different cancellation messages.
 
-  This ensures that the previous refund request is no longer active and the pending refund process is cancelled.
+I also added this code to clear the previous refund request:
 
-- **Result:**
-  - Before: Multi-turn score was 2/3 (66.7%).
-  - After: Multi-turn score improved to 3/3 (100%).
-  - No refund was issued after the user cancelled the request during testing.
-- **Learning:** I learned that an agent must recognize when users change their minds. It should also clear previous approvals and update the conversation state to prevent unwanted actions.
 
-### Final Hardening: Conversational Edge Cases
 
-- **Observation:** A final code review identified four
-  conversational edge cases that were not covered by
-  the original 35-case evaluation suite.
+```python
+self.pending_approval = None
+self.waiting_intent = None
+self.last_intent = None
+```
 
-- **Root causes:**
-  - Contextual cancellation phrases were interpreted
-    as new refund requests.
-  - Restocking policy matching was overly broad.
-  - Order extraction only identified the first order ID.
-  - Eligibility routing did not recognize natural-language
-    return questions.
+This makes sure that the old refund request is cleared and the agent does not continue with the refund process.
 
-- **Fixes:**
-  - Preserved pending refund context before invalidating
-    previous approvals.
-  - Restricted deterministic restocking responses and
-    improved evidence sufficiency instructions.
-  - Added multiple-order detection and clarification.
-  - Expanded natural-language eligibility recognition.
+Result:
 
-- **Result:**
-  - Previous evaluation: 35/35 (100%).
-  - Hardened evaluation: 39/39 (100%).
-  - Retrieval-only baseline: 33/39 (84.6%).
-  - All four regression tests passed in LLM-enabled mode.
+Before: 2/3 (66.7%)
+After: 3/3 (100%)
+During testing, no refund was issued after the user cancelled the request.
+Learning: I learned that the agent should be able to understand when a user changes their mind. It should also clear the previous request so that it does not perform any unwanted actions.
 
-- **Learning:** A perfect evaluation score does not
-  guarantee correctness for unseen inputs. Code review,
-  adversarial testing and regression tests are essential
-  for building reliable AI agents.
+### Final Improvements: Handling Different User Questions
+Observation: During the final code review, I found four more cases that were not included in the original 35 test cases.
+
+Problems Found:
+
+The agent sometimes treated refund cancellation messages as new refund requests.
+The agent was not always giving the correct response to restocking policy questions.
+The agent could only detect the first order ID when a user mentioned multiple orders.
+The agent could not understand some common ways users asked about return eligibility.
+Fix: I made a few more changes to improve the agent:
+
+Updated the cancellation logic so that the agent remembers the refund context before clearing the previous request.
+Improved the restocking policy logic so that the agent gives answers only when it has enough information.
+Added logic to detect multiple order IDs and ask the user to clarify which order they are asking about.
+Improved the return eligibility logic so that the agent can understand more natural ways of asking questions.
+Result:
+
+Previous testing: 35/35 (100%)
+After improvements: 39/39 (100%)
+Retrieval-only testing: 33/39 (84.6%)
+All four new test cases passed when tested with the LLM enabled.
+Learning: I learned that getting 100% in testing does not mean the agent will work perfectly for every new question. There can still be cases that were not tested before. So, reviewing the code, testing different types of user questions, and checking that new changes do not break existing features are important for making the agent more reliable.
 
 
 ## Author
