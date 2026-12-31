@@ -122,7 +122,8 @@ flowchart TD
 4. Order-related requests use strictly typed backend tools.
 5. The eligibility engine checks applicable policies and computes
    refund amounts using deterministic code.
-6. A refund proposal is generated when the order is eligible.
+6. A refund proposal is generated when the user requests
+   a refund and the order is eligible.
 7. Human approval is required before any refund is executed.
 8. The refund executor revalidates eligibility and checks
    idempotency before modifying the database.
@@ -751,7 +752,7 @@ Configuration B — Full OpsLedger:
 Both configurations use the same PostgreSQL database
 architecture, deterministic policy rules, backend tools,
 human approval mechanisms, retrieval parameters and
-35-case evaluation suite.
+39-case evaluation suite.
 
 Only the LLM evidence-selection component is changed.
 
@@ -804,7 +805,7 @@ not independently measure LLM inference latency.
 
 ### Experimental Limitations
 
-- Results are based on a single comparison of 35 cases.
+- Results are based on a single comparison of 39 cases.
 - Total evaluation duration includes database connections,
   schema creation, seeding, network requests and cleanup.
 - The timing difference does not independently measure
@@ -911,7 +912,7 @@ to configure a database or supply a personal API key.
   support ticketing system is connected.
 - Transaction-level table locking prioritizes correctness
   over high-concurrency throughput.
-- The current evaluation suite covers 35 defined scenarios
+- The current evaluation suite covers 39 defined scenarios
   and cannot guarantee correctness for every possible input.
 
 ---
@@ -958,27 +959,39 @@ During testing, no refund was issued after the user cancelled the request.
 Learning: I learned that the agent should be able to understand when a user changes their mind. It should also clear the previous request so that it does not perform any unwanted actions.
 
 ### Final Improvements: Handling Different User Questions
-Observation: During the final code review, I found four more cases that were not included in the original 35 test cases.
 
-Problems Found:
+**Observation:** During the final code review, I found four additional edge cases that were not covered by the original 35 test cases.
 
-The agent sometimes treated refund cancellation messages as new refund requests.
-The agent was not always giving the correct response to restocking policy questions.
-The agent could only detect the first order ID when a user mentioned multiple orders.
-The agent could not understand some common ways users asked about return eligibility.
-Fix: I made a few more changes to improve the agent:
+**Problems Found:**
 
-Updated the cancellation logic so that the agent remembers the refund context before clearing the previous request.
-Improved the restocking policy logic so that the agent gives answers only when it has enough information.
-Added logic to detect multiple order IDs and ask the user to clarify which order they are asking about.
-Improved the return eligibility logic so that the agent can understand more natural ways of asking questions.
-Result:
+- The agent sometimes treated refund cancellation messages as new refund requests.
+- The agent returned the same general restocking policy answer even when the question was about an unsupported product-specific policy.
+- The agent could only detect the first order ID when a user mentioned multiple orders.
+- The agent could not understand some common ways users asked about return eligibility.
 
-Previous testing: 35/35 (100%)
-After improvements: 39/39 (100%)
-Retrieval-only testing: 33/39 (84.6%)
-All four new test cases passed when tested with the LLM enabled.
-Learning: I learned that getting 100% in testing does not mean the agent will work perfectly for every new question. There can still be cases that were not tested before. So, reviewing the code, testing different types of user questions, and checking that new changes do not break existing features are important for making the agent more reliable.
+**Root Cause:** The intent recognition and policy matching logic relied on fixed keywords and regular expressions that did not cover enough natural-language variations. The agent also lacked conversational state for remembering multiple order choices.
+
+**Fix:** I made the following changes in `agent.py`:
+
+- Updated the cancellation logic to preserve the refund context before invalidating the previous approval.
+- Expanded cancellation detection to recognize different phrases and punctuation, such as "Actually, cancel it", "No, cancel it", "Cancel the refund" and "Forget it".
+- Restricted hardcoded restocking policy responses to supported general questions and improved the LLM evidence-selection instructions to encourage abstention when relevant information is insufficient.
+- Added logic to detect multiple order IDs and ask the user which order they want to handle first.
+- Added conversational state to remember the available order choices and understand responses such as "the first one" and "the second one".
+- Improved eligibility detection to understand natural-language questions such as "Can I return ORD-1002?" without automatically creating a refund proposal.
+- Added four regression tests to the existing evaluation suite and expanded their coverage to include different cancellation phrases and order selection methods.
+
+**Result:**
+
+- Previous evaluation: 35/35 (100%).
+- Final hardened evaluation: 39/39 (100%).
+- Retrieval-only evaluation: 33/39 (84.6%).
+- LLM-enabled execution time: 361.91 seconds.
+- Retrieval-only execution time: 346.20 seconds.
+- All four additional regression tests passed with the LLM enabled.
+- No regression was detected in the original 35 test cases.
+
+**Learning:** I learned that achieving a 100% pass rate in testing does not mean an agent will work perfectly for every unseen question. There can still be situations that were not included in the original tests. Code review, testing different ways users express their intentions, and regression testing are important for improving reliability. I also learned that maintaining conversational context and separating user intentions from actual database operations helps prevent unwanted actions. Building a reliable AI agent requires continuous testing and improvement, rather than only focusing on achieving a high evaluation score.
 
 
 ## Author
