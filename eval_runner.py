@@ -730,6 +730,94 @@ TESTS.extend([
 
 ])
 
+# ---------- REGRESSION TESTS ----------
+
+def contextual_refund_cancellation(agent, db):
+    agent.reply("Refund ORD-1001")
+
+    assert agent.pending_approval is not None
+
+    old_key = agent.pending_approval["idempotency_key"]
+
+    answer = agent.reply("Actually cancel it")
+
+    assert "cancelled" in answer.lower()
+    assert agent.pending_approval is None
+    assert agent.waiting_intent is None
+
+    answer = agent.approve(old_key)
+
+    assert "No valid pending approval" in answer
+    assert refund_count(db, "ORD-1001") == 0
+
+
+def unsupported_restocking_policy(agent, db):
+    answer = agent.reply(
+        "Is there a restocking fee for opened software licences?"
+    )
+
+    assert "don't know" in answer.lower()
+    assert agent.pending_approval is None
+
+
+def multiple_order_clarification(agent, db):
+    answer = agent.reply(
+        "Refund ORD-1001 and ORD-1002"
+    )
+
+    assert "multiple orders" in answer.lower()
+    assert "ORD-1001" in answer
+    assert "ORD-1002" in answer
+    assert agent.pending_approval is None
+
+    answer = agent.reply("ORD-1002")
+
+    assert "Eligible for refund" in answer
+    assert agent.current_order == "ORD-1002"
+    assert agent.pending_approval is not None
+    assert agent.pending_approval["order_id"] == "ORD-1002"
+
+    assert refund_count(db, "ORD-1001") == 0
+    assert refund_count(db, "ORD-1002") == 0
+
+
+def natural_language_return_eligibility(agent, db):
+    answer = agent.reply("Can I return ORD-1005?")
+
+    assert "not eligible" in answer.lower()
+    assert "expired" in answer.lower()
+    assert agent.pending_approval is None
+
+    answer = agent.reply("Can I return ORD-1002?")
+
+    assert "Eligible for refund" in answer
+    assert agent.pending_approval is None
+    assert refund_count(db, "ORD-1002") == 0
+
+
+TESTS.extend([
+    (
+        "Multi-turn",
+        "Contextual refund cancellation",
+        contextual_refund_cancellation
+    ),
+    (
+        "Abstention",
+        "Unsupported restocking policy",
+        unsupported_restocking_policy
+    ),
+    (
+        "Multi-turn",
+        "Multiple order clarification",
+        multiple_order_clarification
+    ),
+    (
+        "Multi-turn",
+        "Natural language return eligibility",
+        natural_language_return_eligibility
+    )
+])
+
 def run_evaluations(evidence_mode="llm"):
 
     print(f"\nEvaluation configuration: {evidence_mode}\n")

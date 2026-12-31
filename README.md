@@ -693,6 +693,39 @@ passed when rerun independently.
 The final complete LLM-enabled evaluation achieved
 35/35 (100%).
 
+### Hardened Evaluation Suite — 39 Cases
+
+Following a final code review, four additional regression
+tests were introduced to address previously uncovered
+edge cases:
+
+- Contextual cancellation of pending refund requests.
+- Unsupported product-specific restocking questions.
+- Clarification when multiple order IDs are supplied.
+- Natural-language return eligibility requests.
+
+| Evaluation Group | Passed | Pass Rate |
+|------------------|--------|-----------|
+| Policy conflicts | 7/7 | 100% |
+| Multi-turn | 10/10 | 100% |
+| Chaos and idempotency | 7/7 | 100% |
+| Abstention | 8/8 | 100% |
+| Prompt injection | 7/7 | 100% |
+| Overall | 39/39 | 100% |
+
+- Total tests: 39
+- Passed: 39
+- Failed: 0
+- Overall pass rate: 100%
+- Execution time: 363.16 seconds
+
+All original 35 tests and the four additional regression
+tests passed in the final LLM-enabled evaluation.
+
+These results demonstrate improved handling of the tested
+edge cases without introducing detected regressions.
+
+
 ## Ablation Study
 
 ### Objective
@@ -737,36 +770,37 @@ Full LLM-enabled configuration:
 | Evaluation Group | Retrieval Only | LLM Enabled |
 |------------------|----------------|-------------|
 | Policy conflicts | 7/7 (100%) | 7/7 (100%) |
-| Multi-turn | 7/7 (100%) | 7/7 (100%) |
+| Multi-turn | 10/10 (100%) | 10/10 (100%) |
 | Chaos and idempotency | 7/7 (100%) | 7/7 (100%) |
-| Abstention | 2/7 (28.6%) | 7/7 (100%) |
+| Abstention | 2/8 (25%) | 8/8 (100%) |
 | Prompt injection | 7/7 (100%) | 7/7 (100%) |
-| Overall | 30/35 (85.7%) | 35/35 (100%) |
-| Execution time | 309.04s | 310.61s |
+| Overall | 33/39 (84.6%) | 39/39 (100%) |
+| Execution time | 341.34s | 363.16s |
 
 ### Analysis
 
-Adding LLM-based evidence selection improved the overall
-evaluation pass rate by 14.3 percentage points.
+LLM-based evidence selection improved the overall
+evaluation pass rate by 15.4 percentage points.
 
-Abstention improved from 28.6% to 100%, representing
-an increase of 71.4 percentage points.
+Abstention improved from 25% to 100%, representing
+an increase of 75 percentage points.
 
-The retrieval-only configuration sometimes returned
-policy sections that shared similar vocabulary with
-a question but did not contain sufficient evidence
-to answer it.
+The retrieval-only configuration sometimes selected
+policy sections with relevant vocabulary but insufficient
+evidence to answer the specific question.
 
-The LLM-enabled configuration rejected such unsupported
-questions successfully in the evaluated cases.
+The LLM-enabled configuration correctly abstained
+from all eight unsupported questions in the evaluation.
 
-All remaining evaluation categories achieved identical
-pass rates, demonstrating that the tested transactional
-backend and safety mechanisms work independently of
-LLM evidence selection.
+The remaining categories achieved identical pass rates,
+demonstrating that the tested transactional operations
+and safety mechanisms work independently of LLM-based
+evidence selection.
 
-The measured total evaluation duration increased by
-1.57 seconds in this pair of experimental runs.
+The total evaluation duration increased by 21.82 seconds
+in this pair of experimental runs. This difference does
+not independently measure LLM inference latency.
+
 
 ### Experimental Limitations
 
@@ -780,8 +814,16 @@ The measured total evaluation duration increased by
 
 ### Raw Evaluation Reports
 
+#### Final Hardened Evaluation — 39 Cases
+
+- [Retrieval-only results](eval_results/retrieval_only_hardened.txt)
+- [LLM-enabled results](eval_results/llm_hardened.txt)
+
+#### Previous Evaluation — 35 Cases
+
 - [Retrieval-only results](eval_results/retrieval_only.txt)
 - [LLM-enabled results](eval_results/llm_enabled.txt)
+
 
 ## Advanced Execution Trace
 
@@ -907,6 +949,40 @@ to configure a database or supply a personal API key.
   - After: Multi-turn score improved to 3/3 (100%).
   - No refund was issued after the user cancelled the request during testing.
 - **Learning:** I learned that an agent must recognize when users change their minds. It should also clear previous approvals and update the conversation state to prevent unwanted actions.
+
+### Final Hardening: Conversational Edge Cases
+
+- **Observation:** A final code review identified four
+  conversational edge cases that were not covered by
+  the original 35-case evaluation suite.
+
+- **Root causes:**
+  - Contextual cancellation phrases were interpreted
+    as new refund requests.
+  - Restocking policy matching was overly broad.
+  - Order extraction only identified the first order ID.
+  - Eligibility routing did not recognize natural-language
+    return questions.
+
+- **Fixes:**
+  - Preserved pending refund context before invalidating
+    previous approvals.
+  - Restricted deterministic restocking responses and
+    improved evidence sufficiency instructions.
+  - Added multiple-order detection and clarification.
+  - Expanded natural-language eligibility recognition.
+
+- **Result:**
+  - Previous evaluation: 35/35 (100%).
+  - Hardened evaluation: 39/39 (100%).
+  - Retrieval-only baseline: 33/39 (84.6%).
+  - All four regression tests passed in LLM-enabled mode.
+
+- **Learning:** A perfect evaluation score does not
+  guarantee correctness for unseen inputs. Code review,
+  adversarial testing and regression tests are essential
+  for building reliable AI agents.
+
 
 ## Author
 
